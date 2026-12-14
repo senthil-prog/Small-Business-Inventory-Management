@@ -1,23 +1,7 @@
 import mongoose from 'mongoose';
+import { toMoneyUnits, unitsToDecimalString } from '../../shared/money.js';
 
-export const MONEY_SCALE = 10_000n;
-
-export function toMoneyUnits(value) {
-  const text = typeof value === 'number' ? String(value) : String(value ?? '');
-  const match = /^(0|[1-9]\d*)(?:\.(\d{1,4}))?$/.exec(text);
-  if (!match) throw new TypeError('Money values must be non-negative decimal strings with up to four fractional digits.');
-  const whole = BigInt(match[1]);
-  const fraction = BigInt((match[2] ?? '').padEnd(4, '0'));
-  return whole * MONEY_SCALE + fraction;
-}
-
-export function unitsToDecimalString(units) {
-  const value = BigInt(units);
-  if (value < 0n) throw new RangeError('Money values cannot be negative.');
-  const whole = value / MONEY_SCALE;
-  const fractional = String(value % MONEY_SCALE).padStart(4, '0').replace(/0+$/, '');
-  return fractional ? `${whole}.${fractional}` : String(whole);
-}
+export { calculateTaxUnits, divideRoundHalfUp, MONEY_SCALE, multiplyMoneyByQuantity, toMoneyUnits, unitsToDecimalString } from '../../shared/money.js';
 
 export function decimal128FromUnits(units) {
   return mongoose.Types.Decimal128.fromString(unitsToDecimalString(units));
@@ -30,17 +14,6 @@ export function decimal128FromInput(value) {
 export function decimalToUnits(value) {
   if (value === null || value === undefined) return 0n;
   return toMoneyUnits(typeof value === 'object' && typeof value.toString === 'function' ? value.toString() : value);
-}
-
-export function multiplyMoneyByQuantity(amountUnits, quantity) {
-  return BigInt(amountUnits) * BigInt(quantity);
-}
-
-export function divideRoundHalfUp(numerator, denominator) {
-  const top = BigInt(numerator);
-  const bottom = BigInt(denominator);
-  if (bottom <= 0n) throw new RangeError('Denominator must be positive.');
-  return (top + bottom / 2n) / bottom;
 }
 
 export function serialize(value) {

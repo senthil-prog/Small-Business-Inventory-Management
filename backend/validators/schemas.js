@@ -1,17 +1,14 @@
 import { z } from 'zod';
+import { MONEY_DECIMAL_PATTERN } from '../../shared/money.js';
 import { objectIdSchema, paginationSchema } from './common.js';
 
 const shortText = (max) => z.string().trim().min(1).max(max);
 const optionalText = (max) => z.string().trim().max(max).optional().default('');
 const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
 const moneyInput = z.union([
-  z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, 'Use a non-negative decimal string with up to four fractional digits.'),
-  z.number().finite().nonnegative().transform((value) => String(value)),
-]);
-const priceInput = z.union([
-  z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d{1,4})?$/, 'Use a non-negative decimal string with up to four fractional digits.'),
-  z.number().finite().nonnegative().transform((value) => String(value)),
-]);
+  z.string(),
+  z.number().finite().transform(String),
+]).pipe(z.string().regex(MONEY_DECIMAL_PATTERN, 'Use a non-negative decimal amount with up to four fractional digits.'));
 const currencySchema = z.string().trim().regex(/^[A-Za-z]{3}$/, 'Use a three-letter ISO 4217 currency code.').transform((value) => value.toUpperCase());
 const quantitySchema = z.number().int().min(0).max(2_000_000_000);
 const positiveQuantity = z.number().int().min(1).max(2_000_000_000);
@@ -60,8 +57,8 @@ export const productCreateSchema = z.object({
   category: objectIdSchema.optional().nullable(),
   supplier: objectIdSchema.optional().nullable(),
   unit: shortText(40).optional(),
-  purchasePrice: priceInput,
-  sellingPrice: priceInput,
+  purchasePrice: moneyInput,
+  sellingPrice: moneyInput,
   currency: currencySchema,
   quantity: quantitySchema.default(0),
   minimumStock: quantitySchema.default(0),
@@ -121,7 +118,7 @@ const inventoryAdjustmentSchema = z.object({
 export const stockInSchema = inventoryAdjustmentSchema;
 export const stockOutSchema = inventoryAdjustmentSchema;
 
-const purchaseItemSchema = z.object({ product: objectIdSchema, quantity: positiveQuantity, purchasePrice: priceInput.optional() }).strict();
+const purchaseItemSchema = z.object({ product: objectIdSchema, quantity: positiveQuantity, purchasePrice: moneyInput.optional() }).strict();
 export const purchaseCreateSchema = z.object({
   purchaseNumber: z.string().trim().min(1).max(64),
   supplier: objectIdSchema,

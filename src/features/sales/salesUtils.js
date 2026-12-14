@@ -1,3 +1,5 @@
+import { calculateTaxUnits, MONEY_DECIMAL_PATTERN, multiplyMoneyByQuantity, toMoneyUnits, unitsToDecimalString } from '../../../shared/money.js';
+
 export function normalizeSale(record) {
   return {
     id: record.id,
@@ -21,21 +23,31 @@ export function normalizeSale(record) {
   };
 }
 
+function previewMoneyUnits(value) {
+  return MONEY_DECIMAL_PATTERN.test(value) ? toMoneyUnits(value) : 0n;
+}
+
+export function saleLineUnits({ sellingPrice, quantity }) {
+  const count = Number(quantity);
+  return Number.isSafeInteger(count) && count > 0 ? multiplyMoneyByQuantity(previewMoneyUnits(sellingPrice), count) : 0n;
+}
+
+export function saleTaxRateBps(value) {
+  const percent = Math.min(Math.max(Number(value) || 0, 0), 100);
+  return Math.round(percent * 100);
+}
+
 export function calculateSaleTotal(items, discount = '0', taxPercent = '0') {
-  const subtotal = items.reduce((sum, item) => {
-    const price = Number(item.sellingPrice) || 0;
-    const quantity = Number(item.quantity) || 0;
-    return sum + price * quantity;
-  }, 0);
-  const discountAmount = Math.min(Math.max(Number(discount) || 0, 0), subtotal);
+  const subtotal = items.reduce((sum, item) => sum + saleLineUnits(item), 0n);
+  const requestedDiscount = previewMoneyUnits(discount);
+  const discountAmount = requestedDiscount > subtotal ? subtotal : requestedDiscount;
   const taxable = subtotal - discountAmount;
-  const taxRate = Math.min(Math.max(Number(taxPercent) || 0, 0), 100);
-  const tax = taxable * taxRate / 100;
+  const tax = calculateTaxUnits(taxable, saleTaxRateBps(taxPercent));
   return {
-    subtotal,
-    discount: discountAmount,
-    tax,
-    total: taxable + tax,
+    subtotal: unitsToDecimalString(subtotal),
+    discount: unitsToDecimalString(discountAmount),
+    tax: unitsToDecimalString(tax),
+    total: unitsToDecimalString(taxable + tax),
   };
 }
 

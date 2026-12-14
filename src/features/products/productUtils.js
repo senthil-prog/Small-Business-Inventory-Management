@@ -6,7 +6,8 @@ export function getStockStatus(product) {
 
 export function formatAmount(value, currency) {
   const options = currency ? { style: 'currency', currency, currencyDisplay: 'code' } : {};
-  return new Intl.NumberFormat(undefined, { ...options, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(value) || 0);
+  const amount = value == null || Number.isNaN(Number(value)) ? 0 : value;
+  return new Intl.NumberFormat(undefined, { ...options, minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(amount);
 }
 
 export function toProduct(record) {

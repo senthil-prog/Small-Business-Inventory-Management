@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Product, Sale, StockMovement } from '../models/index.js';
 import { badRequest, conflict, notFound } from '../utils/HttpError.js';
-import { decimal128FromInput, decimal128FromUnits, decimalToUnits, divideRoundHalfUp, multiplyMoneyByQuantity, toMoneyUnits } from '../utils/money.js';
+import { calculateTaxUnits, decimal128FromInput, decimal128FromUnits, decimalToUnits, multiplyMoneyByQuantity, toMoneyUnits } from '../utils/money.js';
 import { paginated, parseDateRange } from '../utils/pagination.js';
 import { inTransaction } from '../utils/transactions.js';
 
@@ -89,7 +89,7 @@ export async function createSale(businessId, userId, input, idempotencyKey) {
       const discountUnits = toMoneyUnits(input.discount ?? '0');
       if (discountUnits > subtotalUnits) throw badRequest('Discount cannot exceed the sale subtotal.');
       const taxableUnits = subtotalUnits - discountUnits;
-      const taxUnits = divideRoundHalfUp(taxableUnits * BigInt(input.taxRateBps ?? 0), 10_000n);
+      const taxUnits = calculateTaxUnits(taxableUnits, input.taxRateBps ?? 0);
       const totalUnits = taxableUnits + taxUnits;
       const invoiceNumber = input.invoiceNumber ?? `INV-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`;
       const saleRecord = new Sale({

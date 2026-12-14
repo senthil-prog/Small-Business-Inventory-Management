@@ -42,13 +42,21 @@
 ## Sales management — complete
 - View and filter sales, post itemized sales with live totals, and inspect transaction details.
 - Create-sale requests use idempotency keys and server-enforced stock checks; successful sales update available quantities.
+- Retrying an unchanged submission within the same open sales form reuses its idempotency key.
+- Sale previews and saved sales use the same four-decimal arithmetic and tax rounding. Price and discount inputs enforce four fractional digits for both JSON numbers and strings.
 - Print receipts from recorded amounts. Tax input is capped at 100%.
 
 ## Notifications and reports — complete
 - Use the top bar to review current low-stock alerts and recent stock, purchase, and sales activity.
 - Review daily or monthly sales, best-selling products, inventory valuation, and received purchases. Date filters apply to sales and purchases.
 
-## Frontend build and handoff — complete for the approved slice
+## Frontend build and handoff — complete for the original slice
 - The production build passes. The Dashboard and Products routes and local thumbnails return HTTP 200. Build-time route splitting avoids the earlier large-chunk warning.
 - The source includes responsive breakpoints and mobile product cards. Browser-based interaction and viewport checks were not run; local state boundaries, required form constraints, and available feedback states are implemented in the source.
 - Explain files created and implementation details, provide exact commands to run the frontend, and stop after this approved slice before proceeding to another major module.
+
+## Current verification and open decisions
+
+- The production build and all 31 backend tests passed, including both integration tests using a temporary MongoDB 7.0.14 replica set. A headless Chrome check with a simulated API failure verified the sale preview, retry, and new submission behavior.
+- Sale voids, returns, refunds, and any prescribed tax invoice format remain product decisions. See [the open requirements](docs/requirements.md#decisions-required-before-database-and-authentication-modules).
+- The hosted deployment and its MongoDB connection still need verification in the target environment.

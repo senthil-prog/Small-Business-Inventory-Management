@@ -3,8 +3,10 @@ import { Eye, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react';
 import Modal from '../../components/ui/Modal.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import apiClient, { apiErrorMessage, listAll } from '../../services/apiClient.js';
+import { useIdempotencyKey } from '../../services/submission.js';
 import { formatAmount, toProduct } from '../products/productUtils.js';
-import { calculateSaleTotal, normalizeSale, paymentMethodLabel } from './salesUtils.js';
+import { unitsToDecimalString } from '../../../shared/money.js';
+import { calculateSaleTotal, normalizeSale, paymentMethodLabel, saleLineUnits, saleTaxRateBps } from './salesUtils.js';
 
 const selectClass = 'h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 focus:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100';
 const paymentOptions = [
@@ -27,6 +29,7 @@ function formatDate(value) {
 }
 
 function SaleForm({ products, error, busy, onCancel, onSubmit }) {
+  const idempotencyKey = useIdempotencyKey();
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [discount, setDiscount] = useState('0');
@@ -36,7 +39,7 @@ function SaleForm({ products, error, busy, onCancel, onSubmit }) {
   const currency = products[0]?.currency ?? null;
   const detailedItems = items.map((item) => {
     const product = products.find((candidate) => candidate.id === item.product);
-    return { ...item, sellingPrice: product?.unitPrice ?? '0', name: product?.name, stockOnHand: product?.stockOnHand ?? 0 };
+    return { ...item, sellingPrice: product?.unitPrice ?? '0', stockOnHand: product?.stockOnHand ?? 0 };
   });
   const totals = calculateSaleTotal(detailedItems, discount, taxPercent);
   const inStockProducts = products.filter((product) => product.stockOnHand > 0);
@@ -51,15 +54,16 @@ function SaleForm({ products, error, busy, onCancel, onSubmit }) {
 
   function submit(event) {
     event.preventDefault();
-    onSubmit({
+    const values = {
       invoiceNumber: invoiceNumber.trim() || undefined,
       paymentMethod,
       discount,
-      taxRateBps: Math.round((Number(taxPercent) || 0) * 100),
+      taxRateBps: saleTaxRateBps(taxPercent),
       items: items
         .filter((item) => item.product)
         .map((item) => ({ product: item.product, quantity: Number(item.quantity) })),
-    });
+    };
+    onSubmit(values, idempotencyKey(values));
   }
 
   return (
@@ -84,8 +88,7 @@ function SaleForm({ products, error, busy, onCancel, onSubmit }) {
             <button type="button" onClick={addItem} disabled={!inStockProducts.length} className="text-xs font-semibold text-blue-700 hover:text-blue-800 disabled:opacity-40">+ Add item</button>
           </div>
           <div className="space-y-2">
-            {items.map((item) => {
-              const selected = detailedItems.find((candidate) => candidate.key === item.key);
+            {detailedItems.map((item) => {
               const usedIds = new Set(items.filter((candidate) => candidate.key !== item.key).map((candidate) => candidate.product).filter(Boolean));
               return (
                 <div key={item.key} className="grid items-end gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_110px_110px_32px]">
@@ -98,11 +101,11 @@ function SaleForm({ products, error, busy, onCancel, onSubmit }) {
                   </label>
                   <label className="grid gap-1.5">
                     <span className="text-[10px] font-semibold text-slate-500">Quantity</span>
-                    <input type="number" required min="1" max={selected?.stockOnHand ?? 1} step="1" value={item.quantity} onChange={(event) => updateItem(item.key, 'quantity', event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs focus:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100" />
+                    <input type="number" required min="1" max={item.stockOnHand} step="1" value={item.quantity} onChange={(event) => updateItem(item.key, 'quantity', event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs focus:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100" />
                   </label>
                   <div>
                     <span className="block text-[10px] font-semibold text-slate-500">Line total</span>
-                    <p className="mt-2 text-xs font-semibold text-slate-800">{formatAmount((Number(selected?.sellingPrice) || 0) * (Number(item.quantity) || 0), currency)}</p>
+                    <p className="mt-2 text-xs font-semibold text-slate-800">{formatAmount(unitsToDecimalString(saleLineUnits(item)), currency)}</p>
                   </div>
                   <button type="button" aria-label="Remove item" onClick={() => setItems((current) => current.length === 1 ? current : current.filter((candidate) => candidate.key !== item.key))} disabled={items.length === 1} className="grid size-8 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-30"><Trash2 size={15} aria-hidden="true" /></button>
                 </div>
@@ -114,7 +117,7 @@ function SaleForm({ products, error, busy, onCancel, onSubmit }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-700">Discount</span>
-            <input type="number" required min="0" max={totals.subtotal || 0} step="0.0001" value={discount} onChange={(event) => setDiscount(event.target.value)} className="h-10 rounded-xl border border-slate-200 px-3 text-sm focus:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100" />
+            <input type="number" required min="0" max={totals.subtotal} step="0.0001" value={discount} onChange={(event) => setDiscount(event.target.value)} className="h-10 rounded-xl border border-slate-200 px-3 text-sm focus:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100" />
           </label>
           <label className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-700">Tax (%)</span>
@@ -185,7 +188,7 @@ function SalesWorkspace({ initialSales, initialProducts }) {
   const totalRevenue = filteredSales.reduce((sum, sale) => sum + (Number(sale.totalAmount) || 0), 0);
   const canCreate = Boolean(user);
 
-  async function createSale(values) {
+  async function createSale(values, idempotencyKey) {
     if (busy) return;
     if (!values.items.length) {
       setFormError('Add at least one product.');
@@ -201,7 +204,6 @@ function SalesWorkspace({ initialSales, initialProducts }) {
     setBusy(true);
     setFormError('');
     setNotice('');
-    const idempotencyKey = makeKey();
     try {
       const { data } = await apiClient.post('/sales', values, { headers: { 'Idempotency-Key': idempotencyKey } });
       const sale = normalizeSale(data.data);
